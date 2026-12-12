@@ -8,4 +8,5 @@ mlruns/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
-runs/
+runs/*
+!runs/llm_cache.json

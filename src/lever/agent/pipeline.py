@@ -16,6 +16,7 @@ import pandas as pd
 from lever import refute
 from lever.agent.planner import HeuristicPlanner, Planner, RoleAssignment
 from lever.estimators import DifferenceInMeans, DRLearner, propensity_scores, select_cate_model
+from lever.sensitivity import evalue_continuous
 
 
 @dataclass
@@ -41,6 +42,7 @@ class AnalysisState:
     cate: np.ndarray | None = None
     cate_model: str = "constant"
     cate_scores: dict[str, float] = field(default_factory=dict)
+    sensitivity: dict[str, float] = field(default_factory=dict)
     refutations: list[dict] = field(default_factory=list)
     policy: dict[str, Any] = field(default_factory=dict)
     top_drivers: list[str] = field(default_factory=list)
@@ -64,6 +66,7 @@ class AnalysisState:
             "refutations": self.refutations,
             "policy": self.policy,
             "top_drivers": self.top_drivers,
+            "sensitivity": self.sensitivity,
             "warnings": (self.roles.warnings if self.roles else []) + self.overlap.get("warnings", []),
         }
 
@@ -123,6 +126,7 @@ def node_estimate(state: AnalysisState) -> AnalysisState:
                 for j in range(X.shape[1])]
         order = np.argsort(corr)[::-1][:3]
         state.top_drivers = [state.roles.adjust_for[j] for j in order]
+    state.sensitivity = evalue_continuous(state.ate, state.ate_se, float(np.std(y)) or 1.0)
     state.attempts += 1
     state.trace.append(f"estimate: ate={state.ate:+.4f} se={state.ate_se:.4f} "
                        f"cate_model={state.cate_model}")

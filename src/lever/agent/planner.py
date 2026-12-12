@@ -117,6 +117,11 @@ def render_report(facts: dict) -> str:
         f"{p['expected_profit_treat_all']:+,.1f} if everyone is treated."),
         f"Top responders are driven by: {', '.join(facts.get('top_drivers', [])) or 'n/a'}.",
     ]
+    sens = facts.get("sensitivity") or {}
+    if sens:
+        lines += ["", (f"**Sensitivity.** E-value {sens['evalue_point']:.2f} (CI bound "
+                  f"{sens['evalue_ci']:.2f}): a hidden confounder would need a risk ratio of at "
+                  f"least that size with both the offer and the outcome to explain the effect away.")]
     if facts.get("warnings"):
         lines += ["", "**Caveats.**"] + [f"- {w}" for w in facts["warnings"]]
     return "\n".join(lines)
