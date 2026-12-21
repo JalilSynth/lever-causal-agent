@@ -1,12 +1,13 @@
 """Lever demo: pick a business scenario (with or without traps), let the agent analyse it,
 and compare its answer with the ground truth only a synthetic world can give you."""
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 
 from lever.agent import HeuristicPlanner, request_from_synthetic, run_analysis
 from lever.data.synthetic import ALL_TRAPS, ScenarioConfig, make_scenario
-from lever.metrics import pehe, policy_regret, qini_curve
+from lever.metrics import pehe, policy_regret
 
 st.set_page_config(page_title="Lever: agentic causal analyst", layout="wide")
 st.title("Lever")
@@ -36,27 +37,30 @@ if go:
     with st.spinner("Agent is analysing..."):
         state = run_analysis(request_from_synthetic(ds, value_per_unit=value,
                                                     cost_per_treatment=cost), planner)
-    left, right = st.columns([3, 2])
+    left, right = st.columns(2)
     with left:
         st.markdown(state.report)
     with right:
         st.subheader("Graded against ground truth")
         pr = policy_regret(state.cate, ds.true_cate, value, cost)
-        c1, c2, c3 = st.columns(3)
-        c1.metric("True ATE", f"{ds.true_ate:+.3f}")
-        c2.metric("Agent ATE", f"{state.ate:+.3f}", f"{state.ate - ds.true_ate:+.3f} error",
+        c1, c2, c3 = st.columns(3, gap="small")
+        c1.metric("True ATE", f"{ds.true_ate:+.2f}")
+        c2.metric("Agent ATE", f"{state.ate:+.2f}", f"{state.ate - ds.true_ate:+.3f} error",
                   delta_color="off")
-        c3.metric("Naive ATE", f"{state.naive_ate:+.3f}")
+        c3.metric("Naive ATE", f"{state.naive_ate:+.2f}")
         c1.metric("PEHE", f"{pehe(state.cate, ds.true_cate):.3f}")
         c2.metric("Profit vs oracle", f"{pr['pct_of_oracle']:.0%}")
         bad = set(state.roles.adjust_for) & set(ds.bad_controls)
-        c3.metric("Bad controls used", len(bad))
-        frac, q_agent = qini_curve(ds.df.outcome, ds.df.got_offer, state.cate)
-        _, q_oracle = qini_curve(ds.df.outcome, ds.df.got_offer, ds.true_cate)
-        chart = pd.DataFrame({"share targeted": frac, "agent": q_agent, "oracle": q_oracle,
-                              "random": frac * q_agent[-1]}).set_index("share targeted")
-        st.line_chart(chart)
-        st.caption("Qini curve: incremental outcome when targeting the top share by predicted effect.")
+        c3.metric("Bad controls", len(bad))
+        frac = np.arange(1, ds.df.shape[0] + 1) / ds.df.shape[0]
+        true_cate = np.asarray(ds.true_cate, dtype=float)
+        gain_agent = true_cate[np.argsort(-np.asarray(state.cate))].cumsum()
+        gain_oracle = np.sort(true_cate)[::-1].cumsum()
+        chart = pd.DataFrame({"share targeted": frac, "agent": gain_agent, "oracle": gain_oracle,
+                              "random": frac * true_cate.sum()}).set_index("share targeted")
+        st.line_chart(chart.iloc[:: max(1, len(chart) // 200)])
+        st.caption("True gain: sum of the known individual effects when targeting the top share by "
+                   "predicted effect. The oracle ranks by the true effect, so it is the upper bound.")
     with st.expander("Data dictionary the agent read"):
         st.table(pd.DataFrame({"column": list(ds.dictionary), "description": list(ds.dictionary.values())}))
     with st.expander("Agent trace"):
