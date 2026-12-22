@@ -1,5 +1,7 @@
 # Lever: an agentic causal analyst, graded against ground truth
 
+[![CI](https://github.com/JalilSynth/lever-causal-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/JalilSynth/lever-causal-agent/actions/workflows/ci.yml)
+
 > "Who should get the coupon?" is a causal question, not a prediction problem.
 > Lever is an agent that answers it end to end, then gets scored on worlds where the right
 > answer is known.
@@ -21,6 +23,10 @@ The judgement calls (steps 1 and 6) are made by a **planner**: a deterministic h
 baseline or an **LLM** (local Ollama, or the free tiers of Groq / Gemini). The numeric work is
 plain, tested Python. The loop is also wired as a **LangGraph** graph that goes back and
 re-checks the adjustment set when a refutation fails.
+
+![Lever demo: the agent's report next to the ground truth of a synthetic scenario](docs/demo.png)
+
+*The Streamlit demo on a synthetic scenario with two traps, using the heuristic planner (no LLM).*
 
 ## LeverBench: scoring the analyst, not just the model
 
