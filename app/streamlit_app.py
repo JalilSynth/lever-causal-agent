@@ -1,6 +1,11 @@
 """Lever demo: pick a business scenario (with or without traps), let the agent analyse it,
 and compare its answer with the ground truth only a synthetic world can give you."""
 
+import os
+
+# Shared hosts expose every core of the machine but allow about two. Set before LightGBM loads.
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -21,7 +26,10 @@ with st.sidebar:
     n = st.select_slider("Customers", [2_000, 5_000, 10_000, 20_000], value=5_000)
     value = st.number_input("Value per unit of outcome (USD)", 1.0, 1000.0, 10.0)
     cost = st.number_input("Cost per offer (USD)", 0.0, 100.0, 2.0)
-    planner_name = st.radio("Planner", ["heuristic", "llm"], horizontal=True)
+    # The LLM planner needs a provider; the public demo has none, so it only offers the heuristic.
+    planners = ["heuristic", "llm"] if os.getenv("LEVER_LLM_PROVIDER") else ["heuristic"]
+    planner_name = st.radio("Planner", planners, horizontal=True,
+                            help="Set LEVER_LLM_PROVIDER (ollama, groq or gemini) for the LLM planner.")
     seed = st.number_input("Seed", 0, 10_000, 0)
     go = st.button("Run analysis", type="primary")
 

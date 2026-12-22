@@ -6,6 +6,9 @@
 > Lever is an agent that answers it end to end, then gets scored on worlds where the right
 > answer is known.
 
+**[Try the live demo](https://lever-causal-agent.streamlit.app/)**: pick a scenario, set the traps and
+compare the agent's answer with the ground truth. It runs the heuristic planner, so no API key is needed.
+
 Most "AI data analyst" demos stop at a chart. Lever does what a senior data scientist does
 in a treatment-effect study:
 
@@ -114,7 +117,7 @@ app/streamlit_app.py  demo: run the agent, compare with ground truth
 - [ ] Criteo and Hillstrom results in this README
 - [ ] Sensitivity analysis (E-values) for hidden confounding
 - [ ] `lever-mcp`: expose the analyst as an MCP server
-- [ ] Public demo on Streamlit Community Cloud
+- [x] [Public demo](https://lever-causal-agent.streamlit.app/) on Streamlit Community Cloud
 
 ## References
 

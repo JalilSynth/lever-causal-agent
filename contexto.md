@@ -32,7 +32,8 @@ en 2027. Complementa a Sentinel (fraude): Sentinel predice, Lever decide a quié
   proveedores LLM intercambiables.
 - `src/lever/bench/run.py`: LeverBench (`lever-bench`).
 - `src/lever/real/criteo.py` + `notebooks/01_criteo_kaggle.py`: datos reales.
-- `app/streamlit_app.py`: demo.
+- `app/streamlit_app.py`: demo, publicada el 22 dic 2026 en https://lever-causal-agent.streamlit.app/
+  (rama `main`, Python 3.13, OpenMP a 2 hilos). Sin `LEVER_LLM_PROVIDER` solo ofrece el planner heurístico.
 
 ## Estado (11 dic 2026)
 - Fase 1 (núcleo causal) hecha, con 16 tests pasando.
@@ -44,5 +45,5 @@ en 2027. Complementa a Sentinel (fraude): Sentinel predice, Lever decide a quié
 2. Escenarios más difíciles para el LLM: descripciones ambiguas, sin palabras clave obvias.
 3. Modo replay (guardar respuestas del LLM) para demo gratis sin API key.
 4. Notebook de Criteo en Kaggle y Hillstrom; pegar resultados reales en el README.
-5. Servidor MCP `lever-mcp`, despliegue en Streamlit Cloud, video corto.
+5. Servidor MCP `lever-mcp`, video corto.
 6. Análisis de sensibilidad (E-value) cuando hay confusor oculto.
