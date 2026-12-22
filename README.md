@@ -16,10 +16,11 @@ in a treatment-effect study:
    meta-learners (S / T / X / DR), **picking the CATE model without ground truth** through a
    doubly-robust validation loss.
 4. **Tries to refute itself**: placebo treatment, random common cause, data subsets.
-5. **Recommends a targeting policy** from value per conversion and cost per offer.
-6. **Writes the report** a marketing manager can act on, caveats included.
+5. **Measures how fragile it is**: E-value for unobserved confounding.
+6. **Recommends a targeting policy** from value per conversion and cost per offer.
+7. **Writes the report** a marketing manager can act on, caveats included.
 
-The judgement calls (steps 1 and 6) are made by a **planner**: a deterministic heuristic
+The judgement calls (steps 1 and 7) are made by a **planner**: a deterministic heuristic
 baseline or an **LLM** (local Ollama, or the free tiers of Groq / Gemini). The numeric work is
 plain, tested Python. The loop is also wired as a **LangGraph** graph that goes back and
 re-checks the adjustment set when a refutation fails.
@@ -49,12 +50,32 @@ than doing nothing, because mediators and colliders bias the answer by ~0.86 on 
 because these dictionaries say "after the offer" plainly; the next benchmark round uses
 ambiguous wording, which is where an LLM planner has to earn its place.
 
+### Round 2: ambiguous dictionaries
+
+Real data dictionaries rarely say "measured after the offer". With `--wording hard`, timing is
+only implied ("the 14-day window that opens on the send date", "the quarterly refresh preceding
+the launch"), trap columns get neutral names, and two *pre*-treatment columns contain the word
+"after" (`lever-bench --wording hard`, same 14 scenarios):
+
+| Analyst | Used a bad control | Missed confounders | ATE error | PEHE | Profit vs oracle (median) |
+| --- | --- | --- | --- | --- | --- |
+| `naive` | 0% | 4.0 | 0.464 | 0.705 | 97.4% |
+| `adjust_all` | 64% | 0 | 0.862 | 0.946 | 46.6% |
+| `heuristic` planner | 64% | 1.3 | 0.932 | 0.988 | 45.3% |
+| `llm` planner | run it: `lever-bench --wording hard --analysts heuristic,llm --replay runs/llm_cache.json` | | | | |
+
+The keyword planner goes from best to worst: it adjusts for the renamed mediator and collider
+and drops a real confounder because its description says "after the first purchase". Telling
+those apart needs reading comprehension about time, which is the job the LLM planner is there
+to do. The LLM row is filled from a local Ollama run; its answers are cached with `--replay`,
+so anyone can re-score them without a model or an API key.
+
 ## Quickstart
 
 ```bash
 git clone https://github.com/JalilSynth/lever-causal-agent && cd lever-causal-agent
 uv venv -p 3.12 && uv pip install -e ".[dev,agent,app]"   # or: pip install -e ".[dev,agent,app]"
-pytest                                                    # 16 tests, ~1 min on CPU
+pytest                                                    # 21 tests, ~1.5 min on CPU
 lever-bench --analysts naive,adjust_all,heuristic          # ~5 min on a laptop
 streamlit run app/streamlit_app.py                         # interactive demo
 ```
@@ -63,8 +84,10 @@ With a local LLM (free):
 
 ```bash
 ollama pull qwen3:8b
-LEVER_LLM_PROVIDER=ollama lever-bench --analysts heuristic,llm
+LEVER_LLM_PROVIDER=ollama lever-bench --wording both --analysts heuristic,llm \
+    --replay runs/llm_cache.json          # records every LLM answer
 # or a free hosted tier: LEVER_LLM_PROVIDER=groq GROQ_API_KEY=... lever-bench --analysts llm
+# later, with no model at all: same command, the cache replays the answers
 ```
 
 In Python:
@@ -95,10 +118,12 @@ src/lever/
   estimators.py       S/T/X/DR-learners, AIPW, DR-loss model selection
   metrics.py          PEHE, ATE error, Qini, uplift@k, policy regret
   refute.py           placebo, random common cause, subsets, negative control
+  sensitivity.py      E-values for hidden confounding
   agent/planner.py    HeuristicPlanner, LLMPlanner (structured output + sanitising)
   agent/pipeline.py   analysis nodes + sequential runner
   agent/graph.py      LangGraph StateGraph with a refutation retry loop
   agent/llm.py        Ollama | Groq | Gemini, swappable by env var
+  agent/replay.py     record / replay LLM answers (free, reproducible demos)
   bench/run.py        LeverBench CLI
   real/criteo.py      Criteo loader + data dictionary
 app/streamlit_app.py  demo: run the agent, compare with ground truth
@@ -109,10 +134,11 @@ app/streamlit_app.py  demo: run the agent, compare with ground truth
 - [x] Synthetic worlds with ground truth and traps
 - [x] Estimators, model selection, refuters, policy
 - [x] Heuristic and LLM planners, LangGraph loop
-- [ ] LeverBench round 2: ambiguous dictionaries, LLM planners (Ollama, Groq, Gemini) compared
-- [ ] Replay mode so the public demo needs no API key
+- [x] LeverBench round 2: ambiguous dictionaries
+- [ ] LLM planners (Ollama, Groq, Gemini) scored on round 2
+- [x] Replay mode so the public demo needs no API key
 - [ ] Criteo and Hillstrom results in this README
-- [ ] Sensitivity analysis (E-values) for hidden confounding
+- [x] Sensitivity analysis (E-values) for hidden confounding
 - [ ] `lever-mcp`: expose the analyst as an MCP server
 - [ ] Public demo on Streamlit Community Cloud
 
@@ -121,6 +147,7 @@ app/streamlit_app.py  demo: run the agent, compare with ground truth
 - Künzel et al. (2019), *Metalearners for estimating heterogeneous treatment effects.*
 - Kennedy (2023), *Towards optimal doubly robust estimation of heterogeneous causal effects.*
 - Saito & Yasui (2020), *Counterfactual cross-validation.*
+- VanderWeele & Ding (2017), *Sensitivity analysis in observational research: introducing the E-value.*
 - Diemert et al. (2021), *A Large Scale Benchmark for Individual Treatment Effect Prediction and Uplift Modeling.*
 - Sharma & Kiciman, *DoWhy*; Battocchi et al., *EconML*.
 

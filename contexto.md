@@ -35,14 +35,22 @@ en 2027. Complementa a Sentinel (fraude): Sentinel predice, Lever decide a quié
 - `app/streamlit_app.py`: demo.
 
 ## Estado (11 dic 2026)
-- Fase 1 (núcleo causal) hecha, con 16 tests pasando.
+- Fase 1 (núcleo causal) hecha.
 - Fase 2 (agente) con esqueleto funcional; falta probar el LLMPlanner con Ollama/Groq reales.
 - Benchmark inicial (14 escenarios, sin LLM): ver README.
 
+## Ronda 2 (12 dic 2026)
+- Repo creado por Amo (público) y v0.1 en main. About/topics se ponen a mano (la API no deja).
+- Añadido `wording="hard"` (diccionarios ambiguos), modo replay (`agent/replay.py`, `--replay`)
+  y E-values (`sensitivity.py`). 21 tests pasan.
+- Benchmark hard: el planner heurístico cae a ATE err 0.932 (peor que naive 0.464). Falta la
+  fila del LLM: correrla con Ollama en la PC de Amo y commitear `runs/llm_cache.json`.
+- Modelos: Ollama `qwen3:8b` por defecto; Groq producción: `llama-3.3-70b-versatile`,
+  `openai/gpt-oss-20b`, `openai/gpt-oss-120b` (dic 2026).
+
 ## Siguientes pasos
-1. Correr `lever-bench --analysts naive,adjust_all,heuristic,llm` con Ollama (qwen3) y Groq.
-2. Escenarios más difíciles para el LLM: descripciones ambiguas, sin palabras clave obvias.
-3. Modo replay (guardar respuestas del LLM) para demo gratis sin API key.
+1. Correr `lever-bench --wording both --analysts heuristic,llm --replay runs/llm_cache.json`
+   con Ollama y con Groq; pegar resultados en el README.
+2. Usar el caché de replay en la app de Streamlit para la demo pública.
 4. Notebook de Criteo en Kaggle y Hillstrom; pegar resultados reales en el README.
 5. Servidor MCP `lever-mcp`, despliegue en Streamlit Cloud, video corto.
-6. Análisis de sensibilidad (E-value) cuando hay confusor oculto.

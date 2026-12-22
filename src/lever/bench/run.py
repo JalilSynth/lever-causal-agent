@@ -39,7 +39,8 @@ TRAP_SETS: list[tuple[str, ...]] = [
 ]
 
 
-def scenario_suite(n_scenarios: int = 14, n_rows: int = 8_000, seed: int = 0):
+def scenario_suite(n_scenarios: int = 14, n_rows: int = 8_000, seed: int = 0,
+                   wording: str = "plain"):
     heter = ["constant", "linear", "nonlinear", "segment"]
     combos = list(itertools.product(TRAP_SETS, heter))
     rng = np.random.default_rng(seed)
@@ -48,7 +49,7 @@ def scenario_suite(n_scenarios: int = 14, n_rows: int = 8_000, seed: int = 0):
         traps, h = combos[k]
         cfg = ScenarioConfig(n=n_rows, heterogeneity=h, traps=traps, seed=seed * 1000 + i,
                              confounding=float(rng.choice([0.0, 1.0, 1.5])),
-                             outcome="continuous")
+                             outcome="continuous", wording=wording)
         yield make_scenario(cfg)
 
 
@@ -101,15 +102,17 @@ def score(ds, state) -> dict:
 
 def run_bench(analysts: list[str], n_scenarios: int = 14, n_rows: int = 8_000, seed: int = 0,
               provider: str | None = None, model: str | None = None,
-              refute_checks: bool = False) -> pd.DataFrame:
+              refute_checks: bool = False, wording: str = "plain",
+              planner_factory=None) -> pd.DataFrame:
     rows = []
-    planners = {a: make_planner(a, provider, model) for a in analysts}
-    for ds in scenario_suite(n_scenarios, n_rows, seed):
+    make = planner_factory or (lambda a: make_planner(a, provider, model))
+    planners = {a: make(a) for a in analysts}
+    for ds in scenario_suite(n_scenarios, n_rows, seed, wording):
         for a, planner in planners.items():
             t0 = time.time()
             st = run_analysis(request_from_synthetic(ds), planner, refute_checks=refute_checks,
                               write_report=False)
-            rows.append({"analyst": a, "seed": ds.config.seed,
+            rows.append({"analyst": a, "seed": ds.config.seed, "wording": wording,
                          "traps": "+".join(ds.config.traps) or "none",
                          "heterogeneity": ds.config.heterogeneity,
                          "confounding": ds.config.confounding,
@@ -118,14 +121,15 @@ def run_bench(analysts: list[str], n_scenarios: int = 14, n_rows: int = 8_000, s
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    return (df.groupby("analyst")
+    keys = ["wording", "analyst"] if "wording" in df else ["analyst"]
+    return (df.groupby(keys)
               .agg(scenarios=("seed", "count"),
                    bad_control_rate=("bad_controls", lambda s: float((s > 0).mean())),
                    missed_confounders=("missed_confounders", "mean"),
                    ate_err=("ate_err", "mean"),
                    pehe=("pehe", "mean"),
                    pct_oracle=("pct_oracle", "median"))
-              .sort_values("ate_err"))
+              .sort_values(keys[:-1] + ["ate_err"]))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -136,11 +140,21 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--provider", default=None)
     ap.add_argument("--model", default=None)
+    ap.add_argument("--wording", choices=["plain", "hard", "both"], default="plain")
+    ap.add_argument("--replay", default=None,
+                    help="JSON cache of LLM answers: replayed if present, recorded otherwise")
     ap.add_argument("--refute", action="store_true", help="also run refutation tests (slower)")
     ap.add_argument("--out", default="runs/bench")
     a = ap.parse_args(argv)
-    df = run_bench(a.analysts.split(","), a.n_scenarios, a.n_rows, a.seed, a.provider, a.model,
-                   a.refute)
+    factory = None
+    if a.replay:
+        from lever.agent.replay import cached_planner_factory
+
+        factory = cached_planner_factory(a.replay, a.provider, a.model)
+    wordings = ["plain", "hard"] if a.wording == "both" else [a.wording]
+    df = pd.concat([run_bench(a.analysts.split(","), a.n_scenarios, a.n_rows, a.seed, a.provider,
+                              a.model, a.refute, w, factory) for w in wordings],
+                   ignore_index=True)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "scenarios.csv", index=False)

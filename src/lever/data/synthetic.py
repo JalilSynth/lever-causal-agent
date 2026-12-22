@@ -32,6 +32,7 @@ import pandas as pd
 
 Heterogeneity = Literal["constant", "linear", "nonlinear", "segment"]
 OutcomeType = Literal["continuous", "binary"]
+Wording = Literal["plain", "hard"]
 Trap = Literal["mediator", "collider", "instrument", "hidden_confounder"]
 
 ALL_TRAPS: tuple[Trap, ...] = ("mediator", "collider", "instrument", "hidden_confounder")
@@ -49,6 +50,9 @@ class ScenarioConfig:
     outcome: OutcomeType = "continuous"
     base_effect: float = 0.5
     traps: tuple[Trap, ...] = ()
+    wording: Wording = "plain"
+    """``plain`` dictionaries say "after the offer" outright; ``hard`` ones describe timing
+    indirectly and rename the trap columns, so keyword rules stop working."""
     noise_sd: float = 1.0
     seed: int = 0
 
@@ -113,6 +117,31 @@ _INSTRUMENT = (
     "assigned_rep_load",
     "Workload of the sales rep who decided whether to send the offer; unrelated to the customer.",
 )
+
+
+# Hard wording: timing is only implied (send date, promo window, quarter close) and two
+# pre-treatment columns contain the word "after" to punish naive keyword matching.
+_HARD_RENAME = {
+    _MEDIATOR[0]: "store_visits_14d",
+    _COLLIDER[0]: "support_tickets_window",
+    _INSTRUMENT[0]: "rep_queue_len",
+}
+_HARD_WORDING = {
+    "store_visits_14d": "Store visits counted over the 14-day window that opens on the send date.",
+    "support_tickets_window": "Support tickets logged during the promo window, mostly about orders.",
+    "rep_queue_len": "Number of accounts in the queue of the rep who handled the send decision.",
+    "tenure_months": "Months elapsed from signup until the last snapshot taken ahead of the launch.",
+    "past_purchases": "Orders placed after the customer's first purchase, counted up to the quarter "
+                      "close that preceded the launch.",
+    "avg_basket_usd": "Mean order value in USD across the trailing twelve months (snapshot date).",
+    "app_sessions_30d": "App sessions in the 30 days after the customer's last price change, "
+                        "frozen at the snapshot ahead of the launch.",
+    "loyalty_score": "Loyalty score from the quarterly CRM refresh preceding the launch.",
+    "email_open_rate": "Lifetime e-mail open rate as of the snapshot date.",
+    "account_id_hash": "Bucketed account number used to shard the CRM tables.",
+    "signup_weekday": "Weekday of signup (0=Mon).",
+    "device_battery_pct": "Battery level on the most recent login in the snapshot.",
+}
 
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:
@@ -231,6 +260,22 @@ def make_scenario(cfg: ScenarioConfig | None = None, **overrides) -> SyntheticDa
         if cfg.outcome == "continuous"
         else "1 if the customer made a purchase within 30 days after the campaign, else 0."
     )
+
+    if cfg.wording == "hard":
+        for old_name, new_name in _HARD_RENAME.items():
+            if old_name in data:
+                data[new_name] = data.pop(old_name)
+                dictionary[new_name] = dictionary.pop(old_name)
+                for v in roles.values():
+                    v[:] = [new_name if c == old_name else c for c in v]
+                edges = [tuple(new_name if x == old_name else x for x in e) for e in edges]
+        for col in list(dictionary):
+            if col in _HARD_WORDING:
+                dictionary[col] = _HARD_WORDING[col]
+        dictionary["got_offer"] = "1 if the customer was in the send list of the launch, else 0."
+        dictionary["outcome"] = ("Revenue per customer over the 30 days from the send date "
+                                 "(standardised)." if cfg.outcome == "continuous" else
+                                 "1 if the customer bought within 30 days of the send date.")
 
     # Shuffle column order too.
     cols = list(data)
